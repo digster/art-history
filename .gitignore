@@ -1,0 +1,19 @@
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Python (the dev-time image fetch tool)
+__pycache__/
+*.pyc
+.venv/
+.python-version
+
+# Local test artifacts (screenshots etc.)
+/test-output/
+*.screenshot.png
+.playwright-mcp/
+
+# NOTE: images/thumbs/ is INTENTIONALLY committed — GitHub Pages serves it.
