@@ -73,7 +73,9 @@ full column reference. The short version to add a painting:
 No build action is required — Pages serves the files as-is.
 
 ## A note on coverage & copyright
-The dataset aims to span every major movement from antiquity to the present.
+The dataset currently contains **59 movements, 172 artists, and 250 paintings**,
+with at least one painting representing every movement from antiquity to the
+present.
 **Images**, however, are limited to works in the public domain (generally artists
 who died 70+ years ago) sourced from Wikimedia Commons; most modern and
 contemporary works are still under copyright and cannot be freely hosted. Those

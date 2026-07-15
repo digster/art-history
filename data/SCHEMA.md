@@ -10,6 +10,9 @@ touching code), and normalized so a fact lives in exactly one place.
 
 - **Encoding:** UTF-8. **Header row required.** Column *order* is irrelevant — the
   app reads columns by name, so you may reorder or append columns freely.
+- **Line endings:** keep one newline convention throughout each CSV. Mixing CRLF
+  and LF rows can confuse PapaParse's automatic newline detection and merge the
+  final records during the browser-side join.
 - **IDs are slugs:** lowercase, hyphenated, ASCII (e.g. `leonardo-da-vinci`,
   `mona-lisa`). They are the primary/foreign keys that wire the tables together.
 - **Multi-value cells** use a pipe `|` separator (e.g. `Impressionism|Post-Impressionism`).

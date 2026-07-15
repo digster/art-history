@@ -20,3 +20,9 @@ A running log of the prompts that shaped this project.
 - Data model: **Two normalized CSVs** (`artists.csv` + `paintings.csv`) joined by `artist_id`, plus a small `movements.csv` reference table for period info / the timeline.
 - Browsing: **Three views** — Paintings, Artists, Timeline.
 - Seed depth: **Deep & large** — broad coverage across all major movements.
+
+---
+
+## 2026-07-15 — Dataset expansion
+
+> based on the data in the data folder, expand the data.

@@ -15,5 +15,6 @@ __pycache__/
 /test-output/
 *.screenshot.png
 .playwright-mcp/
+.playwright-cli/
 
 # NOTE: images/thumbs/ is INTENTIONALLY committed — GitHub Pages serves it.
