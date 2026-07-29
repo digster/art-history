@@ -1,0 +1,2 @@
+# PapaParse auto-detects one newline style, so keep every data table on CRLF.
+data/*.csv text eol=crlf

@@ -76,17 +76,18 @@ export function openPainting(id) {
     : `<div class="detail__media">
          <div class="card__placeholder" style="width:100%">
            <span class="ph-tag">No image</span>
-           <span class="ph-artist">No public-domain image available here</span>
+           <span class="ph-artist">No reusable Commons image available here</span>
          </div>
        </div>`;
 
   const links = [
     p.wikipedia_url && `<a href="${esc(p.wikipedia_url)}" target="_blank" rel="noopener">Wikipedia ↗</a>`,
     p.hasImage && `<a href="${esc(p.fullUrl)}" target="_blank" rel="noopener">View full image ↗</a>`,
+    p.commonsPageUrl && `<a href="${esc(p.commonsPageUrl)}" target="_blank" rel="noopener">Source &amp; license ↗</a>`,
   ].filter(Boolean).join("");
 
   const copyright = !p.hasImage
-    ? `<p class="detail__copyright">No public-domain image is hosted here — most modern and contemporary works remain in copyright. Follow the Wikipedia link to view it.</p>`
+    ? `<p class="detail__copyright">No safely reusable Commons image is hosted here — many modern and contemporary works remain in copyright. Follow the Wikipedia link to learn more.</p>`
     : "";
 
   show(`

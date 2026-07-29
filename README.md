@@ -28,8 +28,8 @@ css/styles.css          # styling (museum/editorial aesthetic)
 js/                     # ES modules: data load+join, filters, the 3 views, detail modal
 vendor/papaparse.min.js # local CSV parser (no CDN at runtime)
 data/                   # movements.csv, artists.csv, paintings.csv + SCHEMA.md
-images/thumbs/          # bundled 400px thumbnails (committed, served by Pages)
-tools/fetch_images.py   # dev-time helper: resolves & downloads thumbnails
+images/thumbs/          # bundled 400px JPEG thumbnails (committed, served by Pages)
+tools/fetch_images.py   # dev-time helper: resolves, normalizes & downloads thumbnails
 ```
 
 ## Running locally
@@ -39,7 +39,7 @@ directly will show an empty page.
 
 ```bash
 # from the repo root
-python3 -m http.server 8000
+uv run python -m http.server 8000
 # then open http://localhost:8000
 ```
 
@@ -50,18 +50,26 @@ All content is in `data/*.csv`. See **[data/SCHEMA.md](data/SCHEMA.md)** for the
 full column reference. The short version to add a painting:
 
 1. Add a row to `data/paintings.csv` with a unique `painting_id`, the `artist_id`
-   (add the artist to `artists.csv` if new), a `year_sort`, the `movement`, and a
-   correct `wikipedia_url`.
+   (add the artist to `artists.csv` if new), complete catalog metadata, and a
+   correct `wikipedia_url`. When you have verified the exact reusable Commons
+   asset, put its filename in `wikimedia_file`; that curated value is the image
+   source of truth.
 2. Fetch its image:
    ```bash
    uv run tools/fetch_images.py
    ```
-   This resolves the painting's image from its Wikipedia article, downloads a
-   400px thumbnail into `images/thumbs/`, and backfills the exact `wikimedia_file`
-   into the CSV (used for the full-res detail image). Re-run anytime; it skips
-   files already present (`--force` to refresh, `--resolve` to re-resolve broken
-   filenames via the Commons search API).
+   The helper downloads a prefilled `wikimedia_file` directly. Only when that
+   field is empty does it try the Wikipedia article's lead image, and it rejects
+   non-free `/wikipedia/en/` uploads. Pillow decodes JPEG, PNG, or TIFF sources
+   and atomically writes a genuine RGB JPEG at `images/thumbs/<painting_id>.jpg`.
+   Re-run anytime; existing files are skipped (`--force` refreshes them).
 3. Reload the local site. Filters and all three views update automatically.
+
+Run the integrity and fetch-tool tests after editing data or image handling:
+
+```bash
+uv run --with pillow python -m unittest discover -s tests -v
+```
 
 ## Deploying to GitHub Pages
 1. Commit everything (including `images/thumbs/` and the `.nojekyll` file).
@@ -73,17 +81,19 @@ full column reference. The short version to add a painting:
 No build action is required — Pages serves the files as-is.
 
 ## A note on coverage & copyright
-The dataset currently contains **59 movements, 172 artists, and 250 paintings**,
-with at least one painting representing every movement from antiquity to the
-present.
-**Images**, however, are limited to works in the public domain (generally artists
-who died 70+ years ago) sourced from Wikimedia Commons; most modern and
-contemporary works are still under copyright and cannot be freely hosted. Those
-movements and artists still appear in the data and timeline — they simply may not
-have a full set of images. Each item links back to Wikipedia for further reading.
+The dataset currently contains **59 movements, 177 artists, and 275 paintings**,
+with at least two illustrated works in each of the previously thin historical
+movements. **254 works have local thumbnails** backed by explicitly identified,
+reusable Wikimedia Commons files. The remaining **21 works** intentionally use a
+placeholder because their exact images are non-free, a lead-image match would be
+misleading, or a reusable reproduction could not be verified safely.
+
+Each illustrated detail links to the larger Commons image and its **Source &
+license** page; every record also links to Wikipedia for further reading.
 
 See **[ARCHITECTURE.md](ARCHITECTURE.md)** for how the pieces fit together.
 
 ## License
-Code: MIT (see [LICENSE](LICENSE)). Artwork: public domain via Wikimedia Commons —
-verify individual images before reuse.
+Code: MIT (see [LICENSE](LICENSE)). Artwork reproductions: public-domain or
+reusably licensed files from Wikimedia Commons — follow each work's Source &
+license link and verify its terms before reuse.

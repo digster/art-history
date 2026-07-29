@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = []
+# dependencies = ["pillow>=10.0"]
 # ///
 """
 fetch_images.py — resolve and download artwork thumbnails for Art History Explorer.
@@ -10,18 +10,20 @@ What it does
 For every painting in ``data/paintings.csv`` (and, optionally, every artist
 portrait in ``data/artists.csv``) this tool:
 
-1. Reads the row's ``wikipedia_url`` and extracts the article title.
-2. Asks Wikipedia for that article's lead image (the REST "summary" endpoint,
-   with the MediaWiki "pageimages" action API as a fallback).
-3. **Enforces the public-domain image policy**: it only uses images served from
-   ``/wikipedia/commons/`` (free). Fair-use images hosted locally on
+1. Uses a prefilled ``wikimedia_file`` directly when the dataset names one. This
+   explicit value is authoritative and is never replaced by a guessed lead image.
+2. Otherwise reads ``wikipedia_url`` and asks Wikipedia for the article's lead
+   image (REST "summary", then MediaWiki "pageimages" as a fallback).
+3. **Enforces the Commons-only reusable-image policy**: it only uses images
+   served from ``/wikipedia/commons/``. Fair-use images hosted locally on
    ``/wikipedia/en/`` (most modern/contemporary works) are deliberately skipped
    so we never bundle a copyrighted scan. Those rows simply get no thumbnail and
    the site shows an "in copyright" placeholder.
 4. Extracts the exact Commons file name and **backfills** it into the
    ``wikimedia_file`` column, so the website can build a stable full-resolution
    URL at runtime without ever calling an API.
-5. Downloads a small (default 400px) thumbnail to ``images/thumbs/<id>.jpg``.
+5. Downloads a small (default 400px) source image, decodes it with Pillow, and
+   writes a validated RGB JPEG thumbnail to ``images/thumbs/<id>.jpg``.
 
 It is **idempotent** (skips thumbnails that already exist), prints a clear report
 of everything downloaded / skipped / failed, and never raises on a single bad
@@ -40,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import os
 import sys
@@ -47,6 +50,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from PIL import Image, ImageOps
 
 # --- Paths (resolved relative to the repo root, i.e. this file's parent dir) ---
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -145,11 +150,11 @@ def commons_file_from_source(src: str) -> str | None:
     Given an upload.wikimedia.org image URL, return the (percent-encoded)
     Commons file name — but ONLY if the image lives under /wikipedia/commons/.
 
-    Returns None for non-free images (hosted under /wikipedia/en/ etc.), which is
-    how we keep copyrighted modern art out of the bundled thumbnails.
+    Returns None for non-Commons images (hosted under /wikipedia/en/ etc.), which
+    is how we keep non-free modern-art uploads out of the bundled thumbnails.
     """
     if "/wikipedia/commons/" not in src:
-        return None  # not a free Commons file → respect copyright, skip it
+        return None  # not a reusable Commons file → respect copyright, skip it
     path = urllib.parse.urlparse(src).path
     parts = path.split("/")
     # Thumbnail URLs look like   .../commons/thumb/a/ab/<File>/<width>px-<File>
@@ -158,6 +163,20 @@ def commons_file_from_source(src: str) -> str | None:
         # the real file name is the segment just before the resized last segment
         return parts[-2]
     return parts[-1]
+
+
+def commons_file_url(commons_file: str, width: int | None = None) -> str:
+    """Build a safely encoded Special:FilePath URL from a raw or encoded name.
+
+    CSV values historically contain a mix of literal Unicode and percent-encoded
+    names. Decoding once and quoting the complete path segment makes both forms
+    safe without double-encoding punctuation such as ``%``, apostrophes, or
+    non-ASCII characters.
+    """
+    decoded = urllib.parse.unquote(commons_file).replace(" ", "_")
+    encoded = urllib.parse.quote(decoded, safe="")
+    url = f"{FILEPATH}{encoded}"
+    return f"{url}?width={width}" if width is not None else url
 
 
 # --------------------------------------------------------------------------- #
@@ -172,7 +191,12 @@ def load_csv(path: str):
 def save_csv(path: str, fieldnames, rows) -> None:
     """Write rows back out, quoting only the fields that need it (RFC 4180)."""
     with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames, quoting=csv.QUOTE_MINIMAL)
+        writer = csv.DictWriter(
+            f,
+            fieldnames=fieldnames,
+            quoting=csv.QUOTE_MINIMAL,
+            lineterminator="\r\n",
+        )
         writer.writeheader()
         writer.writerows(rows)
 
@@ -181,15 +205,54 @@ def save_csv(path: str, fieldnames, rows) -> None:
 # Per-item processing                                                         #
 # --------------------------------------------------------------------------- #
 def download_thumb(commons_file: str, dest: str, width: int) -> None:
-    """Download a width-limited thumbnail via Special:FilePath into ``dest``."""
-    url = f"{FILEPATH}{commons_file}?width={width}"
-    data = _request(url)
+    """Download, normalize, validate, and atomically install an RGB JPEG.
+
+    Commons may return JPEG, PNG, or TIFF bytes regardless of the local ``.jpg``
+    suffix. Pillow performs a real decode before any destination is touched, and
+    the temporary output is independently verified as JPEG before ``os.replace``.
+    """
+    if width < 1:
+        raise ValueError("thumbnail width must be positive")
+
+    data = _request(commons_file_url(commons_file, width))
     if not data:
         raise IOError("empty response")
+
     tmp = dest + ".part"
-    with open(tmp, "wb") as f:
-        f.write(data)
-    os.replace(tmp, dest)  # atomic move so a failed download never leaves junk
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            source.load()  # force a complete decode while the source is open
+            oriented = ImageOps.exif_transpose(source)
+            if oriented.mode in {"RGBA", "LA"} or "transparency" in oriented.info:
+                # JPEG has no alpha channel. Composite transparent artwork onto
+                # white so clear borders do not unexpectedly turn black.
+                rgba = oriented.convert("RGBA")
+                image = Image.new("RGB", rgba.size, "white")
+                image.paste(rgba, mask=rgba.getchannel("A"))
+            else:
+                image = oriented.convert("RGB")
+            if image.width > width:
+                image.thumbnail((width, image.height), Image.Resampling.LANCZOS)
+            image.save(tmp, format="JPEG", quality=88, optimize=True, progressive=True)
+
+        # Re-open the encoded file rather than trusting the encoder call. This
+        # catches truncated or otherwise invalid temporary files before install.
+        with Image.open(tmp) as check:
+            check.load()
+            if check.format != "JPEG" or check.mode != "RGB":
+                raise IOError("normalized thumbnail is not an RGB JPEG")
+            if check.width > width:
+                raise IOError("normalized thumbnail exceeds the configured width")
+
+        os.replace(tmp, dest)
+    except Exception:
+        # A failed conversion must leave both the old destination and directory
+        # clean; the atomic replacement happens only after every check passes.
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def process(rows, id_key, file_key, dest_dir, label, args, report):
@@ -209,28 +272,33 @@ def process(rows, id_key, file_key, dest_dir, label, args, report):
             continue
 
         count += 1
-        title = title_from_url(row.get("wikipedia_url", ""))
-        if not title:
-            report["failed"].append((item_id, "no wikipedia_url"))
-            continue
-
-        src = resolve_image_source(title)
-        time.sleep(SLEEP_BETWEEN)
-        if not src:
-            report["failed"].append((item_id, "no image resolved"))
-            continue
-
-        commons_file = commons_file_from_source(src)
+        # A curated file value is an explicit source override. Only rows without
+        # one fall back to Wikipedia's lead-image resolution, which can be
+        # misleading for works whose article lead is a portrait or related work.
+        commons_file = (row.get(file_key) or "").strip()
         if not commons_file:
-            # Image exists but is not on Commons → in copyright. Expected for
-            # modern works; record it but do not treat it as an error.
-            report["copyright"].append(item_id)
-            continue
+            title = title_from_url(row.get("wikipedia_url", ""))
+            if not title:
+                report["failed"].append((item_id, "no wikipedia_url"))
+                continue
+
+            src = resolve_image_source(title)
+            time.sleep(SLEEP_BETWEEN)
+            if not src:
+                report["failed"].append((item_id, "no image resolved"))
+                continue
+
+            commons_file = commons_file_from_source(src)
+            if not commons_file:
+                # Image exists but is not on Commons → in copyright. Expected
+                # for modern works; record it without downloading or backfilling.
+                report["copyright"].append(item_id)
+                continue
 
         try:
             download_thumb(commons_file, dest, args.width)
-            # Only backfill the file name once the thumbnail is safely on disk, so
-            # ``wikimedia_file`` is set if and only if a local thumbnail exists.
+            # Only a successfully downloaded resolved name is backfilled. Curated
+            # values remain byte-for-byte authoritative in the CSV.
             if row.get(file_key) != commons_file:
                 row[file_key] = commons_file
                 changed = True

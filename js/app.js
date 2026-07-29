@@ -189,7 +189,7 @@ function showLoadError(err) {
       <p>${escapeHtml(String(err.message || err))}</p>
       <p>This page reads its data with <code>fetch()</code>, which browsers block
          over the <code>file://</code> protocol. Serve the folder over HTTP:</p>
-      <p><code>python3 -m http.server</code> &nbsp;then open&nbsp; <code>http://localhost:8000</code></p>
+      <p><code>uv run python -m http.server 8000</code> &nbsp;then open&nbsp; <code>http://localhost:8000</code></p>
     </div>`;
 }
 

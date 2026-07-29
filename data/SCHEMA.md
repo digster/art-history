@@ -10,9 +10,9 @@ touching code), and normalized so a fact lives in exactly one place.
 
 - **Encoding:** UTF-8. **Header row required.** Column *order* is irrelevant — the
   app reads columns by name, so you may reorder or append columns freely.
-- **Line endings:** keep one newline convention throughout each CSV. Mixing CRLF
-  and LF rows can confuse PapaParse's automatic newline detection and merge the
-  final records during the browser-side join.
+- **Line endings:** use CRLF throughout every CSV. Mixing CRLF and LF rows can
+  confuse PapaParse's automatic newline detection and merge the final records
+  during the browser-side join; the automated integrity tests enforce this.
 - **IDs are slugs:** lowercase, hyphenated, ASCII (e.g. `leonardo-da-vinci`,
   `mona-lisa`). They are the primary/foreign keys that wire the tables together.
 - **Multi-value cells** use a pipe `|` separator (e.g. `Impressionism|Post-Impressionism`).
@@ -64,7 +64,7 @@ touching code), and normalized so a fact lives in exactly one place.
 | `medium` | no | e.g. `Oil on canvas` — powers the Medium filter |
 | `dimensions` | no | e.g. `73.7 cm × 92.1 cm` |
 | `location` | no | current home, e.g. `Museum of Modern Art, New York` — powers the Location filter |
-| `wikimedia_file` | no | exact Commons file name = the image source of truth. **Auto-filled** by the fetch tool from `wikipedia_url` if left blank. |
+| `wikimedia_file` | no | exact Commons file name and authoritative image source override. A manually selected value is downloaded directly and never replaced by lead-image guessing. If blank, the fetch tool may resolve and backfill a reusable Commons lead image from `wikipedia_url`. Raw Unicode or percent-encoded names are accepted. |
 | `description` | no | 1–4 sentences shown in the painting detail panel |
 | `wikipedia_url` | no | full URL; the fetch tool reads this to resolve the image |
 | `tags` | no | pipe list of subjects/themes (e.g. `Night|Landscape|Stars`) |
@@ -74,15 +74,26 @@ touching code), and normalized so a fact lives in exactly one place.
   produced by `tools/fetch_images.py` and committed to the repo.
 - **Full resolution** (in the detail view): loaded on demand from
   `https://commons.wikimedia.org/wiki/Special:FilePath/<wikimedia_file>?width=1200`.
+- **Source and license** (in the detail view): the filename also derives a
+  `https://commons.wikimedia.org/wiki/File:<wikimedia_file>` description-page
+  link, where reuse terms and attribution are recorded.
 
-So the minimum you need to add a painting with a working image is a correct
-`wikipedia_url`; running the fetch tool fills in `wikimedia_file` and downloads the
-thumbnail. See the repo README for the workflow.
+The safest workflow is to verify the exact file and its reusable license on
+Commons, then set `wikimedia_file` explicitly. If that field is empty, the fetch
+tool can use a correct `wikipedia_url` to resolve a lead image, but it accepts
+only `/wikipedia/commons/` sources and never downloads non-free
+`/wikipedia/en/` uploads. Every downloaded JPEG, PNG, or TIFF source is decoded
+and normalized to a validated RGB JPEG thumbnail.
 
 ---
 
 ## Adding data — quick recipe
 1. Add a row to `paintings.csv` (and `artists.csv` / `movements.csv` if new).
-2. Give it a unique `painting_id`, a correct `wikipedia_url`, and a `year_sort`.
-3. Run `uv run tools/fetch_images.py` to fetch the thumbnail and backfill `wikimedia_file`.
-4. Reload the site (served over http) — filters and views pick it up automatically.
+2. Give it a unique `painting_id`, complete catalog fields, a correct
+   `wikipedia_url`, and a `year_sort`.
+3. Verify and set the exact reusable Commons filename in `wikimedia_file` when
+   possible.
+4. Run `uv run tools/fetch_images.py` to normalize the thumbnail; blank source
+   fields may be resolved and backfilled from the Wikipedia lead image.
+5. Run `uv run --with pillow python -m unittest discover -s tests -v`.
+6. Reload the site (served over HTTP) — filters and views pick it up automatically.

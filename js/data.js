@@ -7,6 +7,7 @@
 // Full-resolution images are served on demand from Wikimedia Commons. We only
 // ever store the file name (in `wikimedia_file`); the URL is derived here.
 const COMMONS = "https://commons.wikimedia.org/wiki/Special:FilePath/";
+const COMMONS_PAGE = "https://commons.wikimedia.org/wiki/File:";
 const FULL_WIDTH = 1200;
 
 // The shared model (filled by loadData, frozen-ish by convention).
@@ -28,6 +29,25 @@ export const esc = (s) =>
 
 /** Split a pipe-delimited cell into a clean array. */
 const pipes = (s) => (s || "").split("|").map((x) => x.trim()).filter(Boolean);
+
+/** Return one strictly encoded Commons filename path segment.
+ *
+ * Existing rows contain both raw Unicode and already percent-encoded values.
+ * Decoding once before encoding prevents double-escaped ``%25`` URLs, while the
+ * final replacement covers punctuation encodeURIComponent intentionally leaves.
+ */
+const commonsFileSegment = (fileName) => {
+  let decoded = String(fileName || "").trim();
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // A stray literal percent should not break the entire browser-side join.
+  }
+  return encodeURIComponent(decoded.replaceAll(" ", "_")).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+};
 
 /** Parse CSV text into row objects using the vendored PapaParse global. */
 const parseCSV = (text) =>
@@ -125,7 +145,9 @@ export async function loadData() {
     p.tagsList = pipes(p.tags);
     p.hasImage = !!(p.wikimedia_file && p.wikimedia_file.trim());
     p.thumbUrl = p.hasImage ? `images/thumbs/${p.painting_id}.jpg` : null;
-    p.fullUrl = p.hasImage ? `${COMMONS}${p.wikimedia_file}?width=${FULL_WIDTH}` : null;
+    const commonsFile = p.hasImage ? commonsFileSegment(p.wikimedia_file) : "";
+    p.fullUrl = p.hasImage ? `${COMMONS}${commonsFile}?width=${FULL_WIDTH}` : null;
+    p.commonsPageUrl = p.hasImage ? `${COMMONS_PAGE}${commonsFile}` : null;
     p.mediumCategory = mediumCategory(p.medium);
     const c = century(p.yearSort);
     p.century = c.label;
