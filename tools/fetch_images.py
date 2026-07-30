@@ -12,17 +12,18 @@ portrait in ``data/artists.csv``) this tool:
 
 1. Uses a prefilled ``wikimedia_file`` directly when the dataset names one. This
    explicit value is authoritative and is never replaced by a guessed lead image.
-2. Otherwise reads ``wikipedia_url`` and asks Wikipedia for the article's lead
+2. Skips paintings with a curated ``external_image_url`` because those remote
+   reproductions are intentionally linked at runtime rather than bundled.
+3. Otherwise reads ``wikipedia_url`` and asks Wikipedia for the article's lead
    image (REST "summary", then MediaWiki "pageimages" as a fallback).
-3. **Enforces the Commons-only reusable-image policy**: it only uses images
+4. **Enforces the Commons-only reusable-image policy**: it only uses images
    served from ``/wikipedia/commons/``. Fair-use images hosted locally on
    ``/wikipedia/en/`` (most modern/contemporary works) are deliberately skipped
-   so we never bundle a copyrighted scan. Those rows simply get no thumbnail and
-   the site shows an "in copyright" placeholder.
-4. Extracts the exact Commons file name and **backfills** it into the
+   so we never bundle a copyrighted scan.
+5. Extracts the exact Commons file name and **backfills** it into the
    ``wikimedia_file`` column, so the website can build a stable full-resolution
    URL at runtime without ever calling an API.
-5. Downloads a small (default 400px) source image, decodes it with Pillow, and
+6. Downloads a small (default 400px) source image, decodes it with Pillow, and
    writes a validated RGB JPEG thumbnail to ``images/thumbs/<id>.jpg``.
 
 It is **idempotent** (skips thumbnails that already exist), prints a clear report
@@ -266,6 +267,12 @@ def process(rows, id_key, file_key, dest_dir, label, args, report):
         item_id = row[id_key]
         dest = os.path.join(dest_dir, f"{item_id}.jpg")
 
+        # Paintings with curated remote reproductions must remain linked rather
+        # than copied into the repository. Artist rows do not use this field.
+        if label == "paint" and (row.get("external_image_url") or "").strip():
+            report["skipped_external"] = report.get("skipped_external", 0) + 1
+            continue
+
         # Skip work that's already done unless --force was passed.
         if os.path.exists(dest) and not args.force:
             report["skipped_existing"] += 1
@@ -322,7 +329,13 @@ def main() -> int:
     parser.add_argument("--width", type=int, default=400, help="thumbnail width in pixels (default 400)")
     args = parser.parse_args()
 
-    report = {"downloaded": 0, "skipped_existing": 0, "copyright": [], "failed": []}
+    report = {
+        "downloaded": 0,
+        "skipped_existing": 0,
+        "skipped_external": 0,
+        "copyright": [],
+        "failed": [],
+    }
 
     # --- Paintings -------------------------------------------------------- #
     print("Fetching painting thumbnails…")
@@ -345,7 +358,8 @@ def main() -> int:
     print("\n" + "=" * 60)
     print(f"Downloaded:        {report['downloaded']}")
     print(f"Skipped (existing):{report['skipped_existing']}")
-    print(f"In copyright:      {len(report['copyright'])}  (no thumbnail; placeholder shown)")
+    print(f"Skipped (external):{report['skipped_external']}")
+    print(f"In copyright:      {len(report['copyright'])}  (no configured image source)")
     print(f"Failed:            {len(report['failed'])}")
     if report["copyright"]:
         print("\nIn-copyright (expected for modern works):")

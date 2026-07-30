@@ -23,3 +23,11 @@ Commons sources may be PNG or TIFF even when the repository destination ends in
 normalize orientation and colour mode, encode a genuine JPEG to a temporary
 file, verify it, and only then atomically replace the destination. Repository
 integrity tests should inspect image format signatures, not filenames alone.
+
+## Separate image transport from reuse rights
+
+An exact reproduction can still be useful when it is not reusable. Keep those
+files on their original museum, collection, catalogue, or encyclopedia host;
+store the direct image URL alongside a human-facing source page, show a rights
+notice in the UI, and do not copy the file into the repository. Test both halves
+of the pair so a remote image never loses its source context.

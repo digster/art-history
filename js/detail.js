@@ -76,7 +76,7 @@ export function openPainting(id) {
     : `<div class="detail__media">
          <div class="card__placeholder" style="width:100%">
            <span class="ph-tag">No image</span>
-           <span class="ph-artist">No reusable Commons image available here</span>
+           <span class="ph-artist">No image source is available for this work</span>
          </div>
        </div>`;
 
@@ -84,11 +84,14 @@ export function openPainting(id) {
     p.wikipedia_url && `<a href="${esc(p.wikipedia_url)}" target="_blank" rel="noopener">Wikipedia ↗</a>`,
     p.hasImage && `<a href="${esc(p.fullUrl)}" target="_blank" rel="noopener">View full image ↗</a>`,
     p.commonsPageUrl && `<a href="${esc(p.commonsPageUrl)}" target="_blank" rel="noopener">Source &amp; license ↗</a>`,
+    p.imageSourceUrl && `<a href="${esc(p.imageSourceUrl)}" target="_blank" rel="noopener">Image source ↗</a>`,
   ].filter(Boolean).join("");
 
-  const copyright = !p.hasImage
-    ? `<p class="detail__copyright">No safely reusable Commons image is hosted here — many modern and contemporary works remain in copyright. Follow the Wikipedia link to learn more.</p>`
-    : "";
+  const rightsNote = p.hasExternalImage
+    ? `<p class="detail__copyright">This reproduction is loaded from the linked external source and may remain under copyright.</p>`
+    : !p.hasImage
+      ? `<p class="detail__copyright">No image source is currently available. Follow the Wikipedia link to learn more.</p>`
+      : "";
 
   show(`
     <div class="detail">
@@ -104,7 +107,7 @@ export function openPainting(id) {
         <ul class="detail__facts">${facts}</ul>
         ${tags}
         <div class="detail__links">${links}</div>
-        ${copyright}
+        ${rightsNote}
       </div>
     </div>
   `);

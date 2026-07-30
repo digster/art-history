@@ -65,25 +65,26 @@ touching code), and normalized so a fact lives in exactly one place.
 | `dimensions` | no | e.g. `73.7 cm × 92.1 cm` |
 | `location` | no | current home, e.g. `Museum of Modern Art, New York` — powers the Location filter |
 | `wikimedia_file` | no | exact Commons file name and authoritative image source override. A manually selected value is downloaded directly and never replaced by lead-image guessing. If blank, the fetch tool may resolve and backfill a reusable Commons lead image from `wikipedia_url`. Raw Unicode or percent-encoded names are accepted. |
+| `external_image_url` | no | exact HTTPS image URL used when no reusable Commons file is available. Keep blank whenever `wikimedia_file` is populated. The remote file is linked at runtime and is not committed to this repository. |
+| `image_source_url` | no | human-facing HTTPS page for the external reproduction's museum, collection, catalogue, or encyclopedia source. Required whenever `external_image_url` is populated. |
 | `description` | no | 1–4 sentences shown in the painting detail panel |
 | `wikipedia_url` | no | full URL; the fetch tool reads this to resolve the image |
 | `tags` | no | pipe list of subjects/themes (e.g. `Night|Landscape|Stars`) |
 
 ### How images work (hybrid)
-- **Thumbnail** (in the grid): a local file at `images/thumbs/<painting_id>.jpg`,
-  produced by `tools/fetch_images.py` and committed to the repo.
-- **Full resolution** (in the detail view): loaded on demand from
-  `https://commons.wikimedia.org/wiki/Special:FilePath/<wikimedia_file>?width=1200`.
-- **Source and license** (in the detail view): the filename also derives a
-  `https://commons.wikimedia.org/wiki/File:<wikimedia_file>` description-page
-  link, where reuse terms and attribution are recorded.
+- **Reusable Commons path:** the grid uses a committed
+  `images/thumbs/<painting_id>.jpg`; the detail view derives a width-limited
+  Commons URL and a Source & license link from `wikimedia_file`.
+- **External path:** when `wikimedia_file` is blank, the grid and detail view use
+  `external_image_url`; the detail view links to `image_source_url` and explains
+  that the reproduction may remain under copyright.
 
-The safest workflow is to verify the exact file and its reusable license on
-Commons, then set `wikimedia_file` explicitly. If that field is empty, the fetch
-tool can use a correct `wikipedia_url` to resolve a lead image, but it accepts
-only `/wikipedia/commons/` sources and never downloads non-free
-`/wikipedia/en/` uploads. Every downloaded JPEG, PNG, or TIFF source is decoded
-and normalized to a validated RGB JPEG thumbnail.
+Prefer the Commons path: verify the exact file and its reusable license, then set
+`wikimedia_file` explicitly. If that field is empty, the fetch tool can use a
+correct `wikipedia_url` to resolve a lead image, but it accepts only
+`/wikipedia/commons/` sources and never downloads non-free `/wikipedia/en/`
+uploads. When no reusable file exists, manually curate both external URL fields;
+do not download that reproduction into `images/thumbs/`.
 
 ---
 
@@ -92,8 +93,9 @@ and normalized to a validated RGB JPEG thumbnail.
 2. Give it a unique `painting_id`, complete catalog fields, a correct
    `wikipedia_url`, and a `year_sort`.
 3. Verify and set the exact reusable Commons filename in `wikimedia_file` when
-   possible.
-4. Run `uv run tools/fetch_images.py` to normalize the thumbnail; blank source
-   fields may be resolved and backfilled from the Wikipedia lead image.
+   possible. Otherwise provide both external URL fields.
+4. Run `uv run tools/fetch_images.py` to normalize Commons thumbnails; blank
+   Commons fields may be resolved and backfilled from a reusable Wikipedia lead
+   image. Curated external URLs are runtime-only and are not downloaded.
 5. Run `uv run --with pillow python -m unittest discover -s tests -v`.
 6. Reload the site (served over HTTP) — filters and views pick it up automatically.

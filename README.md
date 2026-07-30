@@ -16,8 +16,9 @@ Pages**.
 - **Filters & search** — free-text (title / artist / movement), plus Movement,
   Era/Century, Nationality, Medium, and Location facets, with sorting. Every
   filter's options are derived from the data, so they grow as you add rows.
-- **Hybrid images** — small thumbnails are bundled in the repo for a fast grid;
-  full-resolution images load on demand from Wikimedia Commons.
+- **Hybrid images** — reusable works use bundled thumbnails and on-demand
+  Wikimedia Commons images; other works link to remote museum, collection, or
+  catalogue reproductions with their source page exposed in the detail view.
 - **No build, no framework, no backend** — vanilla HTML/CSS/ES-modules + a locally
   vendored CSV parser.
 
@@ -53,7 +54,9 @@ full column reference. The short version to add a painting:
    (add the artist to `artists.csv` if new), complete catalog metadata, and a
    correct `wikipedia_url`. When you have verified the exact reusable Commons
    asset, put its filename in `wikimedia_file`; that curated value is the image
-   source of truth.
+   source of truth. When no reusable asset is available, leave that field blank
+   and provide a verified `external_image_url` plus its human-facing
+   `image_source_url` instead.
 2. Fetch its image:
    ```bash
    uv run tools/fetch_images.py
@@ -62,7 +65,8 @@ full column reference. The short version to add a painting:
    field is empty does it try the Wikipedia article's lead image, and it rejects
    non-free `/wikipedia/en/` uploads. Pillow decodes JPEG, PNG, or TIFF sources
    and atomically writes a genuine RGB JPEG at `images/thumbs/<painting_id>.jpg`.
-   Re-run anytime; existing files are skipped (`--force` refreshes them).
+   Re-run anytime; existing files are skipped (`--force` refreshes them), and
+   externally linked records are left remote even under `--force`.
 3. Reload the local site. Filters and all three views update automatically.
 
 Run the integrity and fetch-tool tests after editing data or image handling:
@@ -84,16 +88,17 @@ No build action is required — Pages serves the files as-is.
 The dataset currently contains **59 movements, 177 artists, and 275 paintings**,
 with at least two illustrated works in each of the previously thin historical
 movements. **254 works have local thumbnails** backed by explicitly identified,
-reusable Wikimedia Commons files. The remaining **21 works** intentionally use a
-placeholder because their exact images are non-free, a lead-image match would be
-misleading, or a reusable reproduction could not be verified safely.
+reusable Wikimedia Commons files. The remaining **21 works use verified remote
+reproductions** from museum, collection, catalogue, or encyclopedia hosts, so
+all 275 records are illustrated without copying those files into the repository.
 
-Each illustrated detail links to the larger Commons image and its **Source &
-license** page; every record also links to Wikipedia for further reading.
+Each Commons-backed detail links to the larger image and its **Source & license**
+page. Remote reproductions link to their **Image source** and carry a rights
+notice; every record also links to Wikipedia for further reading.
 
 See **[ARCHITECTURE.md](ARCHITECTURE.md)** for how the pieces fit together.
 
 ## License
-Code: MIT (see [LICENSE](LICENSE)). Artwork reproductions: public-domain or
-reusably licensed files from Wikimedia Commons — follow each work's Source &
-license link and verify its terms before reuse.
+Code: MIT (see [LICENSE](LICENSE)). Artwork reproductions have separate terms:
+follow each work's Source & license or Image source link and verify its rights
+before reuse.

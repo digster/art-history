@@ -37,9 +37,10 @@ server, no bundler, and no framework.
    attach to each painting its `artist` object and `movementInfo` object, and to
    each artist the array of its `paintings`. This denormalizes *for rendering only*
    — the files on disk stay normalized.
-4. Derive image URLs from each authoritative Commons filename. Joined painting
-   objects receive `fullUrl` and an internal `commonsPageUrl` for the detail
-   modal's full-image and source/license links.
+4. Resolve each image from one of two explicit sources: derive local thumbnail,
+   full-image, and license URLs from an authoritative Commons filename, or use a
+   curated external image/source pair. Joined painting objects expose one
+   consistent `hasImage`, `thumbUrl`, and `fullUrl` interface to every view.
 5. Expose the shared model `{ paintings, artists, movements, byArtist,
    byMovement }`.
 
@@ -76,28 +77,33 @@ movement, with cross-links between them (painting → its artist → its movemen
 
 | | source | when |
 |---|---|---|
-| Thumbnail | `images/thumbs/<painting_id>.jpg` (bundled, ≤400px for new assets) | always, in grids |
-| Full image | `Special:FilePath/<wikimedia_file>?width=1200` (remote) | on demand, in detail |
-| Source/license | `commons.wikimedia.org/wiki/File:<wikimedia_file>` | linked from illustrated details |
+| Commons thumbnail | `images/thumbs/<painting_id>.jpg` (bundled, ≤400px for new assets) | grids for reusable works |
+| Commons full image | `Special:FilePath/<wikimedia_file>?width=1200` (remote) | detail view for reusable works |
+| Commons source/license | `commons.wikimedia.org/wiki/File:<wikimedia_file>` | linked from reusable-work details |
+| External reproduction | curated `external_image_url` | grids and details when Commons is unavailable |
+| External source | curated `image_source_url` | linked from externally illustrated details |
 
-`wikimedia_file` is the authoritative source selector. It can be curated manually
-or resolved once by the fetch tool, so the **runtime never calls an API** — it
-only uses committed thumbnails and deterministic Commons URLs. The URL builders
-accept raw Unicode or percent-encoded filenames and normalize them without
-double-encoding.
+`wikimedia_file` remains the authoritative selector for reusable assets. It can
+be curated manually or resolved once by the fetch tool. When that field is blank,
+an explicit `external_image_url` and `image_source_url` pair provides the image
+and its context. The **runtime never calls an API**: it uses committed thumbnails
+or deterministic curated URLs. Commons URL builders accept raw Unicode or
+percent-encoded filenames and normalize them without double-encoding.
 
 ## Dev-time tool: `tools/fetch_images.py`
 
 Run with `uv run tools/fetch_images.py`. For each painting it:
 1. Uses a prefilled `wikimedia_file` directly when present; it never replaces a
    curated source with a guessed lead image.
-2. For an empty source field, reads `wikipedia_url`, resolves the article's lead
+2. Skips records with `external_image_url`, preserving the linked-not-copied
+   boundary even when the command is run with `--force`.
+3. For an empty source field, reads `wikipedia_url`, resolves the article's lead
    image through Wikipedia REST/MediaWiki APIs, and accepts it only when the URL
    is hosted under `/wikipedia/commons/`.
-3. Safely encodes the Commons filename and downloads a width-limited source.
-4. Uses its uv-managed Pillow dependency to decode JPEG, PNG, or TIFF bytes,
+4. Safely encodes the Commons filename and downloads a width-limited source.
+5. Uses its uv-managed Pillow dependency to decode JPEG, PNG, or TIFF bytes,
    apply orientation, bound the width, and encode a real RGB JPEG.
-5. Validates the temporary JPEG before atomically replacing its destination; a
+6. Validates the temporary JPEG before atomically replacing its destination; a
    resolved Commons filename is backfilled only after successful installation.
 It is idempotent (skips existing thumbs), reports every failure, and supports
 `--force`, `--limit`, and `--width`. With `--portraits`, it applies the same
@@ -114,9 +120,9 @@ is committed.
   verbatim (Jekyll would otherwise meddle with some paths).
 - **Relative asset paths** everywhere, so the app works whether served from a
   domain root or a `/<repo>/` subpath.
-- **Copyright and source safety** cap image coverage to public-domain or clearly
-  reusable Commons files; the data model still represents works without a safe
-  image match.
+- **Copyright and source safety:** external reproductions are linked from their
+  original host rather than committed to the repository, remain visually marked
+  with a rights notice, and expose a human-facing source page.
 - **CSV newlines are CRLF throughout all three tables.** Mixed CRLF/LF content
   can make PapaParse merge trailing records, so the integrity tests enforce the
   convention.

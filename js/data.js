@@ -4,8 +4,10 @@
 // touches the raw data; everything downstream uses the enriched objects.
 // ============================================================================
 
-// Full-resolution images are served on demand from Wikimedia Commons. We only
-// ever store the file name (in `wikimedia_file`); the URL is derived here.
+// Reusable images are served on demand from Wikimedia Commons. Copyrighted or
+// otherwise non-Common works can instead provide an explicit remote image URL
+// and a human-facing source page in the CSV; those URLs are never guessed at
+// runtime, which keeps the static app deterministic and auditable.
 const COMMONS = "https://commons.wikimedia.org/wiki/Special:FilePath/";
 const COMMONS_PAGE = "https://commons.wikimedia.org/wiki/File:";
 const FULL_WIDTH = 1200;
@@ -143,11 +145,24 @@ export async function loadData() {
   paintings.forEach((p) => {
     p.yearSort = parseInt(p.year_sort, 10) || 0;
     p.tagsList = pipes(p.tags);
-    p.hasImage = !!(p.wikimedia_file && p.wikimedia_file.trim());
-    p.thumbUrl = p.hasImage ? `images/thumbs/${p.painting_id}.jpg` : null;
-    const commonsFile = p.hasImage ? commonsFileSegment(p.wikimedia_file) : "";
-    p.fullUrl = p.hasImage ? `${COMMONS}${commonsFile}?width=${FULL_WIDTH}` : null;
-    p.commonsPageUrl = p.hasImage ? `${COMMONS_PAGE}${commonsFile}` : null;
+    p.hasLocalImage = !!(p.wikimedia_file && p.wikimedia_file.trim());
+    p.hasExternalImage = !p.hasLocalImage && !!(p.external_image_url && p.external_image_url.trim());
+    p.hasImage = p.hasLocalImage || p.hasExternalImage;
+
+    // Prefer the committed Commons thumbnail when one exists. External images
+    // are deliberately linked, not copied into the repository, so their host
+    // remains responsible for serving the reproduction and its rights context.
+    p.thumbUrl = p.hasLocalImage
+      ? `images/thumbs/${p.painting_id}.jpg`
+      : p.hasExternalImage
+        ? p.external_image_url.trim()
+        : null;
+    const commonsFile = p.hasLocalImage ? commonsFileSegment(p.wikimedia_file) : "";
+    p.fullUrl = p.hasLocalImage
+      ? `${COMMONS}${commonsFile}?width=${FULL_WIDTH}`
+      : p.thumbUrl;
+    p.commonsPageUrl = p.hasLocalImage ? `${COMMONS_PAGE}${commonsFile}` : null;
+    p.imageSourceUrl = p.hasExternalImage ? (p.image_source_url || "").trim() : null;
     p.mediumCategory = mediumCategory(p.medium);
     const c = century(p.yearSort);
     p.century = c.label;

@@ -41,7 +41,7 @@ NEW_PAINTING_IDS = {
     "suprematist-composition-1916",
 }
 
-EXPECTED_IMAGELESS_IDS = {
+EXPECTED_EXTERNAL_IMAGE_IDS = {
     "old-guitarist",
     "les-demoiselles",
     "guernica",
@@ -158,16 +158,27 @@ class DataIntegrityTests(unittest.TestCase):
             )
 
     def test_image_rows_and_local_thumbnails_match_exactly(self) -> None:
-        image_ids = {
+        commons_image_ids = {
             row["painting_id"] for row in self.paintings if row["wikimedia_file"].strip()
         }
+        external_image_ids = {
+            row["painting_id"]
+            for row in self.paintings
+            if row["external_image_url"].strip()
+        }
         thumbnail_ids = {path.stem for path in THUMBS_DIR.glob("*.jpg")}
-        self.assertEqual(254, len(image_ids))
-        self.assertEqual(image_ids, thumbnail_ids)
+        all_painting_ids = {row["painting_id"] for row in self.paintings}
 
-        image_less = {row["painting_id"] for row in self.paintings} - image_ids
-        self.assertEqual(EXPECTED_IMAGELESS_IDS, image_less)
-        self.assertTrue(image_less.isdisjoint(thumbnail_ids))
+        self.assertEqual(254, len(commons_image_ids))
+        self.assertEqual(commons_image_ids, thumbnail_ids)
+        self.assertEqual(EXPECTED_EXTERNAL_IMAGE_IDS, external_image_ids)
+        self.assertTrue(commons_image_ids.isdisjoint(external_image_ids))
+        self.assertEqual(all_painting_ids, commons_image_ids | external_image_ids)
+
+        for painting_id in external_image_ids:
+            row = self.painting_by_id[painting_id]
+            self.assertTrue(row["external_image_url"].startswith("https://"))
+            self.assertTrue(row["image_source_url"].startswith("https://"))
 
     def test_every_committed_jpg_decodes_as_jpeg(self) -> None:
         jpgs = list(ROOT.rglob("*.jpg"))

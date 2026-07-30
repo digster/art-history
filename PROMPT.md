@@ -135,3 +135,15 @@ A running log of the prompts that shaped this project.
 >   [Early Spring](https://commons.wikimedia.org/wiki/File:Guo_Xi_Early_Spring.jpg),
 >   and [Dodo](https://commons.wikimedia.org/wiki/File:DodoMansur.jpg).
 > - Do not create a commit; provide a suitable commit message after implementation.
+
+## 2026-07-29 — Fill remaining image gaps
+
+### Files mentioned
+
+- `/var/folders/25/qgznbv8539dcsygtmxjbyrf40000gn/T/codex-clipboard-b7af7a7a-1ee3-43fc-bb0b-1cf53804ab90.png`
+- `/var/folders/25/qgznbv8539dcsygtmxjbyrf40000gn/T/codex-clipboard-d87fd56b-4dd1-4b5b-a87f-f16323823eb4.png`
+
+### Request
+
+> There are still some places where images are not showing up. If you don't get
+> open source images, you can link from other places.

@@ -186,6 +186,44 @@ class ThumbnailTests(unittest.TestCase):
         download.assert_not_called()
         self.assertEqual(["copyrighted"], report["copyright"])
 
+    def test_external_image_row_skips_commons_resolution(self) -> None:
+        rows = [
+            {
+                "painting_id": "externally-hosted",
+                "wikimedia_file": "",
+                "external_image_url": "https://museum.example/artwork.jpg",
+                "wikipedia_url": "https://en.wikipedia.org/wiki/Artwork",
+            }
+        ]
+        args = SimpleNamespace(limit=0, force=True, width=400)
+        report = {
+            "downloaded": 0,
+            "skipped_existing": 0,
+            "skipped_external": 0,
+            "copyright": [],
+            "failed": [],
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            with (
+                mock.patch.object(fetch_images, "resolve_image_source") as resolve,
+                mock.patch.object(fetch_images, "download_thumb") as download,
+            ):
+                changed = fetch_images.process(
+                    rows,
+                    "painting_id",
+                    "wikimedia_file",
+                    directory,
+                    "paint",
+                    args,
+                    report,
+                )
+
+        resolve.assert_not_called()
+        download.assert_not_called()
+        self.assertFalse(changed)
+        self.assertEqual(1, report["skipped_external"])
+
 
 if __name__ == "__main__":
     unittest.main()
